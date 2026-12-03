@@ -48,11 +48,12 @@ def align_to_reference(singer_f0_hz, reference_f0_hz, decimation=DTW_DECIMATION)
         raise AudioValidationError("No singing detected to align")
     if r_span is None:
         raise ValueError("Reference contains no pitched frames")
+    
     (s0, s1), (r0, r1) = s_span, r_span
-
     singer = hz_to_midi(singer_f0_hz[s0:s1])
     ref = hz_to_midi(reference_f0_hz[r0:r1])
     singer_c, ref_c = singer[::decimation], ref[::decimation]
+
     if min(len(singer_c), len(ref_c)) < MIN_ALIGN_FRAMES:
         raise AudioValidationError("Recording or reference too short to align")
 
@@ -68,4 +69,6 @@ def align_to_reference(singer_f0_hz, reference_f0_hz, decimation=DTW_DECIMATION)
 
     out = np.full(len(singer_f0_hz), -1, dtype=int)
     out[s0:s1] = ref_frame
-    return Alignment(ref_frame=out, mean_cost=float(acc_cost[-1, -1] / len(path)))
+    return Alignment(
+        ref_frame=out, 
+        mean_cost=float(acc_cost[-1, -1] / len(path)))
