@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pretty_midi
+import librosa
 
 from singback.pitch_math import midi_to_hz
 
@@ -29,6 +30,7 @@ class ReferenceNote:
 
 @dataclass(frozen=True)
 class ReferenceCurve:
+    times_s: np.ndarray     # frame times the curve was sampled at
     f0_hz: np.ndarray       # reference pitch per frame, NaN during rests
     note_index: np.ndarray  # index of the active note per frame, -1 during rests
 
@@ -80,4 +82,14 @@ def reference_pitch_curve(notes, times_s):
 
     f0 = np.where(active, freqs[safe_idx], np.nan)
     note_index = np.where(active, safe_idx, -1)
-    return ReferenceCurve(f0_hz=f0, note_index=note_index)
+    return ReferenceCurve(times_s=times, f0_hz=f0, note_index=note_index)
+
+
+def reference_curve_on_grid(notes, sr, hop_length):
+    """Sample the reference on its own frame grid (same hop as the singer's)."""
+    n_frames = int(np.ceil(max(n.end_s for n in notes) * sr / hop_length)) + 1
+    times = librosa.frames_to_time(
+        np.arange(n_frames), 
+        sr=sr, 
+        hop_length=hop_length)
+    return reference_pitch_curve(notes, times)
