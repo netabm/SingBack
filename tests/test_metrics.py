@@ -1,0 +1,118 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from helpers import MELODY, make_notes
+
+from singback.pipeline import analyze_performance
+from singback.synth import DEFAULT_SR, render_notes
+
+NOTES = make_notes(MELODY)
+
+
+def analyze(singer_notes, cents=0.0, **kwargs):
+    audio = render_notes(singer_notes, detune_cents=cents)
+    return analyze_performance(audio, DEFAULT_SR, NOTES, **kwargs).metrics
+
+
+def test_perfect_performance():
+    m = analyze(NOTES)
+    assert m.pitch_accuracy_percentage >= 99
+    assert abs(m.median_pitch_deviation_cents) < 10
+    assert m.timing_accuracy_percentage == 100
+    assert m.voiced_coverage_percentage >= 95
+    assert m.analysis_confidence >= 0.8
+    assert all(n.is_accurate for n in m.notes)
+    assert m.algorithm_version
+
+
+def test_slightly_sharp_singer_is_within_tolerance_but_deviation_is_reported():
+    m = analyze(NOTES, cents=30)
+    assert m.pitch_accuracy_percentage >= 99
+    assert m.median_pitch_deviation_cents == pytest.approx(30, abs=10)
+
+
+def test_clearly_sharp_singer_fails_every_note():
+    m = analyze(NOTES, cents=80)
+    assert m.pitch_accuracy_percentage <= 5
+    assert m.median_pitch_deviation_cents == pytest.approx(80, abs=10)
+    assert not any(n.is_accurate for n in m.notes)
+
+
+def test_flat_singer_has_negative_deviation():
+    assert analyze(NOTES, cents=-80).median_pitch_deviation_cents < -60
+
+
+def test_one_wrong_note_is_isolated():
+    wrong = list(NOTES)
+    wrong[2] = replace(NOTES[2], frequency_hz=NOTES[2].frequency_hz * 2 ** (3 / 12))
+    m = analyze(wrong)
+    assert [n.is_accurate for n in m.notes] == [True, True, False, True, True]
+    assert m.notes[2].pitch_deviation_cents == pytest.approx(300, abs=20)
+    assert 70 <= m.pitch_accuracy_percentage <= 90
+
+
+def test_skipped_note_lowers_coverage_not_pitch_accuracy():
+    skipped = [n for i, n in enumerate(NOTES) if i != 2]
+    m = analyze(skipped)
+    assert m.notes[2].pitch_deviation_cents is None
+    assert not m.notes[2].is_accurate
+    assert 70 <= m.voiced_coverage_percentage <= 90
+    assert m.pitch_accuracy_percentage >= 99   # accuracy only judges what was sung
+
+
+def test_late_and_slow_singer_is_not_penalised_for_timing():
+    slow_late = [replace(n, start_s=n.start_s * 1.25 + 0.9, duration_s=n.duration_s * 1.25)
+                 for n in NOTES]
+    m = analyze(slow_late)
+    assert m.timing_accuracy_percentage == 100
+    assert m.pitch_accuracy_percentage >= 99
+
+
+def test_one_late_onset_is_detected():
+    sloppy = list(NOTES)
+    sloppy[3] = replace(NOTES[3], start_s=NOTES[3].start_s + 0.3,
+                        duration_s=NOTES[3].duration_s - 0.3)
+    m = analyze(sloppy)
+    assert m.notes[3].onset_deviation_ms == pytest.approx(300, abs=80)
+    assert m.timing_accuracy_percentage <= 85
+
+
+def test_short_glide_into_a_note_is_forgiven():
+    song = []
+    for i, n in enumerate(NOTES):
+        if i == 1:   # first 80 ms of the note is sung 3 semitones low
+            song.append(replace(n, duration_s=0.08, frequency_hz=n.frequency_hz * 2 ** (-3 / 12)))
+            song.append(replace(n, start_s=n.start_s + 0.08, duration_s=n.duration_s - 0.08))
+        else:
+            song.append(n)
+    m = analyze(song)
+    assert all(n.is_accurate for n in m.notes)
+    assert m.pitch_accuracy_percentage >= 95
+
+
+def test_octave_lower_singer_is_not_penalised():
+    m = analyze(NOTES, cents=-1200)
+    assert m.transposition.octave_shift == -1
+    assert m.pitch_accuracy_percentage >= 99
+
+
+def test_ambiguous_transposition_lowers_confidence():
+    m = analyze(NOTES, cents=600)
+    assert m.transposition.is_ambiguous
+    assert m.analysis_confidence <= 0.5
+
+
+def test_very_short_recording_has_low_confidence_and_no_timing():
+    short = make_notes([(60, 0.0, 0.45), (64, 0.55, 0.45)])
+    audio = render_notes(short)
+    m = analyze_performance(audio, DEFAULT_SR, make_notes([(60, 0.0, 0.45), (64, 0.55, 0.45)])).metrics
+    assert m.timing_accuracy_percentage is None
+    assert m.analysis_confidence <= 0.7
+
+
+def test_confidence_reports_its_components():
+    m = analyze(NOTES)
+    assert set(m.confidence_components) == {
+        "voicing", "enough_data", "transposition", "tracker_stability"}
+    assert m.analysis_confidence == min(m.confidence_components.values())
