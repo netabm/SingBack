@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "singback"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy", "librosa", "soundfile", "pretty_midi"]
+dependencies = ["numpy", "scipy", "librosa", "soundfile", "pretty_midi", "matplotlib"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
@@ -16,3 +16,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[project.scripts]
+singback-analyze = "singback.cli:main"

@@ -11,6 +11,8 @@ DTW_DECIMATION = 4                  # align at ~46 ms resolution to save memory
 PITCH_COST_CAP_SEMITONES = 4.0      # a wrong note is wrong; don't let it dominate
 VOICING_MISMATCH_COST = 2.0         # sung-vs-silent mismatch (semitone-equivalent)
 MIN_ALIGN_FRAMES = 8                # minimum coarse frames on each side
+WARP_PENALTY = 0.3                  # extra cost per stretch/compress step (0 = diagonal)
+_STEPS = np.array([[1, 1], [0, 1], [1, 0]])   # diagonal, horizontal, vertical
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,10 @@ def align_to_reference(singer_f0_hz, reference_f0_hz, decimation=DTW_DECIMATION)
         raise AudioValidationError("Recording or reference too short to align")
 
     cost = _cost_matrix(singer_c, ref_c)
-    acc_cost, path = librosa.sequence.dtw(C=cost, backtrack=True)
+    acc_cost, path = librosa.sequence.dtw(
+        C=cost, step_sizes_sigma=_STEPS,
+        weights_add=np.array([0.0, WARP_PENALTY, WARP_PENALTY]), 
+        backtrack=True)
     path = path[::-1]                                   # start -> end
     i, j = path[:, 0], path[:, 1]
     mean_j = np.bincount(i, weights=j) / np.bincount(i)  # one ref position per coarse frame

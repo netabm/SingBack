@@ -25,7 +25,11 @@ class PitchTrack:
 
 
 def load_audio(path):
-    y, sr = librosa.load(path, sr=TARGET_SR, mono=True)
+    """Load a file as mono float32 at TARGET_SR."""
+    try:
+        y, sr = librosa.load(path, sr=TARGET_SR, mono=True)
+    except Exception as exc:  # missing file, unsupported codec, corrupt data...
+        raise AudioValidationError(f"Cannot read audio file: {exc}") from exc
     return y, sr
 
 
