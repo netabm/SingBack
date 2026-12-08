@@ -40,3 +40,49 @@ def test_other_sample_rates_are_resampled():
 def test_invalid_audio_raises(bad):
     with pytest.raises(AudioValidationError):
         extract_pitch(bad, DEFAULT_SR)
+
+
+def test_voiced_runs_separate_a_lead_in_blip_from_the_main_note():
+    from singback.pitch_extraction import voiced_runs
+    from singback.synth import melody
+    y = melody([(220.0, 0.25), (0.0, 0.6), (330.0, 1.0)])
+    runs = voiced_runs(extract_pitch(y, DEFAULT_SR))
+    assert len(runs) == 2
+    (s1, e1, hz1), (s2, e2, hz2) = runs
+    assert s1 < 0.1 and e1 < 0.4 and hz1 == pytest.approx(220, rel=0.03)
+    assert 0.75 < s2 < 1.0 and hz2 == pytest.approx(330, rel=0.03)
+
+
+def test_voiced_runs_of_unvoiced_audio_is_empty():
+    from singback.pitch_extraction import PitchTrack, voiced_runs
+    n = 50
+    track = PitchTrack(np.arange(n) * 0.0116, np.full(n, np.nan), np.zeros(n, bool),
+                       np.zeros(n), 22050, 256)
+    assert voiced_runs(track) == []
+
+
+def _take_with_rumble():
+    from singback.synth import melody
+    rumble_a, rumble_b = tone(66.0, 0.34, amplitude=0.25), tone(73.0, 0.2, amplitude=0.25)
+    singing = melody([(262.0, 0.5), (330.0, 0.5), (392.0, 0.5)])
+    gap = lambda s: np.zeros(int(s * DEFAULT_SR), dtype=np.float32)
+    return np.concatenate([rumble_a, gap(0.3), singing, gap(0.3), rumble_b])
+
+
+def test_low_rumble_before_and_after_singing_is_removed():
+    from singback.pitch_extraction import clean_pitch_track, voiced_runs
+    raw = extract_pitch(_take_with_rumble(), DEFAULT_SR)
+    assert len(voiced_runs(raw)) >= 3                      # rumble shows up as "voiced"
+    clean, removed = clean_pitch_track(raw)
+    runs = voiced_runs(clean)
+    assert removed > 0 and len(runs) == 1
+    assert runs[0][0] > 0.55                               # starts at the real singing
+
+
+def test_cleaning_a_clean_track_changes_nothing():
+    from singback.pitch_extraction import clean_pitch_track
+    from singback.synth import melody
+    raw = extract_pitch(melody([(262.0, 0.5), (330.0, 0.5), (392.0, 0.5)]), DEFAULT_SR)
+    clean, removed = clean_pitch_track(raw)
+    assert removed == 0
+    assert np.array_equal(clean.f0_hz, raw.f0_hz, equal_nan=True)

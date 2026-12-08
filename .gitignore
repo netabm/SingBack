@@ -19,3 +19,5 @@ build/
 *.wav
 *.webm
 *.mp3
+*.mp4
+data/*.png

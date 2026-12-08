@@ -104,3 +104,25 @@ def test_silent_singer_raises():
     ref = reference_curve_on_grid(notes, TARGET_SR, HOP_LENGTH)
     with pytest.raises(AudioValidationError):
         align_to_reference(np.full(300, np.nan), ref.f0_hz)
+
+
+
+def test_flat_notes_near_a_neighbouring_pitch_stay_with_their_own_note():
+    """Regression: a legato scale where two notes are 70 cents flat.
+
+    A flat F is only 30 cents from the E below it. Without a penalty on
+    stretching the path, DTW slid frames of the flat note onto its neighbour.
+    """
+    scale = make_notes([(60 + i, i * 0.6, 0.6) for i in range(8)])   # no gaps
+    singer = [replace(n, frequency_hz=n.frequency_hz * 2 ** (-70 / 1200)) if i in (4, 5) else n
+              for i, n in enumerate(scale)]
+    audio = render_notes(
+        [replace(n, start_s=n.start_s * 1.1 + 0.8, duration_s=n.duration_s * 1.1) for n in singer],
+        harmonics=(1.0, 0.5, 0.33, 0.25))
+    track = extract_pitch(audio, DEFAULT_SR)
+    ref = reference_curve_on_grid(scale, TARGET_SR, HOP_LENGTH)
+    al = align_to_reference(track.f0_hz, ref.f0_hz)
+    for k, n in enumerate(scale):
+        start, dur = n.start_s * 1.1 + 0.8, n.duration_s * 1.1
+        mid = (track.times_s > start + 0.15) & (track.times_s < start + dur - 0.15)
+        assert np.mean(ref.note_index[al.ref_frame[mid]] == k) >= 0.9, f"note {k}"

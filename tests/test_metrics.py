@@ -5,7 +5,7 @@ import pytest
 from helpers import MELODY, make_notes
 
 from singback.pipeline import analyze_performance
-from singback.synth import DEFAULT_SR, render_notes
+from singback.synth import DEFAULT_SR, render_notes, tone
 
 NOTES = make_notes(MELODY)
 
@@ -116,3 +116,45 @@ def test_confidence_reports_its_components():
     assert set(m.confidence_components) == {
         "voicing", "enough_data", "transposition", "tracker_stability"}
     assert m.analysis_confidence == min(m.confidence_components.values())
+
+
+def test_singing_in_another_key_is_detected_and_the_suggestion_fixes_it():
+    first = analyze_performance(render_notes(NOTES, detune_cents=-500), DEFAULT_SR, NOTES)
+    assert [r.recommendation_type for r in first.recommendations] == ["key_suggestion"]
+    suggestion = first.metrics.transposition.suggested_user_semitones
+    assert suggestion == -5
+
+    again = analyze_performance(render_notes(NOTES, detune_cents=-500), DEFAULT_SR, NOTES,
+                                user_semitones=suggestion)
+    assert again.metrics.pitch_accuracy_percentage >= 99
+    assert [r.recommendation_type for r in again.recommendations] == ["praise"]
+
+
+def test_onset_time_is_reported_for_heard_notes():
+    m = analyze(NOTES)
+    for note, result in zip(NOTES, m.notes):
+        assert result.onset_ms == pytest.approx(note.start_s * 1000, abs=100)
+
+
+def test_rumble_before_and_after_the_take_does_not_distort_the_timing():
+    rumble = lambda hz, d: tone(hz, d, amplitude=0.25)
+    gap = lambda sec: np.zeros(int(sec * DEFAULT_SR), dtype=np.float32)
+    audio = np.concatenate([rumble(66.0, 0.34), gap(0.4), render_notes(NOTES), gap(0.3),
+                            rumble(73.0, 0.2)])
+    result = analyze_performance(audio, DEFAULT_SR, NOTES)
+    assert result.removed_noise_frames > 0
+    assert result.metrics.timing_accuracy_percentage == 100
+    assert abs(result.metrics.notes[0].onset_deviation_ms) < 100
+    assert result.metrics.notes[0].onset_ms > 700          # first real note, not the rumble
+
+
+def test_timing_errors_are_centred_on_zero_for_a_real_recording():
+    """Regression from a real take: scipy's intercept made 14 of 15 notes look early."""
+    from singback.metrics import timing_deviations
+    starts = [0, 0.75, 1.5, 2.25, 3, 3.75, 4.5, 5.25, 6.75, 7.5, 8.25, 9, 9.75, 10.5, 11.25]
+    sung = [0.70, 1.36, 2.07, 2.71, 3.38, 4.03, 4.74, 5.45, 6.56, 7.27, 7.93, 8.59,
+            9.20, 9.81, 10.46]
+    deviations = np.asarray(timing_deviations(starts, sung))
+    assert abs(np.median(deviations)) < 0.02
+    assert np.max(np.abs(deviations)) < 0.16
+    assert np.sum(deviations > 0) >= 4 and np.sum(deviations < 0) >= 4

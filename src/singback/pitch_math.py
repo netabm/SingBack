@@ -5,6 +5,7 @@ A4_HZ = 440.0
 A4_MIDI = 69
 SEMITONES_PER_OCTAVE = 12
 CENTS_PER_OCTAVE = 1200.0
+_NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
 def hz_to_midi(freq_hz):
@@ -30,3 +31,9 @@ def cents_between(freq_detected_hz, freq_reference_hz):
         np.nan)
     
     return CENTS_PER_OCTAVE * np.log2(ratio)
+
+
+def midi_to_note_name(midi_note):
+    """60 -> 'C4', 69 -> 'A4' (scientific pitch notation, sharps only)."""
+    n = int(round(midi_note))
+    return f"{_NOTE_NAMES[n % 12]}{n // 12 - 1}"
