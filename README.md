@@ -51,7 +51,7 @@ Clone the repository:
 
 ```bash
 git clone https://github.com/netabm/SingBack.git
-cd singback
+cd SingBack
 ```
 
 Create and activate a virtual environment:
@@ -138,7 +138,7 @@ Feedback: Nice work: every note was within tolerance and on time.
 
 The engine also generates visualizations comparing the reference melody with the detected vocal pitch.
 
-![SingBack pitch analysis](docs/pitch_analysis.png)
+![SingBack pitch analysis](docs/my_take_analysis.png)
 
 ## Understanding the Results
 
