@@ -116,3 +116,21 @@ def test_confidence_reports_its_components():
     assert set(m.confidence_components) == {
         "voicing", "enough_data", "transposition", "tracker_stability"}
     assert m.analysis_confidence == min(m.confidence_components.values())
+
+
+def test_singing_in_another_key_is_detected_and_the_suggestion_fixes_it():
+    first = analyze_performance(render_notes(NOTES, detune_cents=-500), DEFAULT_SR, NOTES)
+    assert [r.recommendation_type for r in first.recommendations] == ["key_suggestion"]
+    suggestion = first.metrics.transposition.suggested_user_semitones
+    assert suggestion == -5
+
+    again = analyze_performance(render_notes(NOTES, detune_cents=-500), DEFAULT_SR, NOTES,
+                                user_semitones=suggestion)
+    assert again.metrics.pitch_accuracy_percentage >= 99
+    assert [r.recommendation_type for r in again.recommendations] == ["praise"]
+
+
+def test_onset_time_is_reported_for_heard_notes():
+    m = analyze(NOTES)
+    for note, result in zip(NOTES, m.notes):
+        assert result.onset_ms == pytest.approx(note.start_s * 1000, abs=100)

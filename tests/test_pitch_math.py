@@ -30,3 +30,12 @@ def test_arrays_are_handled_elementwise():
     result = cents_between(np.array([440.0, np.nan]), 440.0)
     assert result[0] == pytest.approx(0.0)
     assert np.isnan(result[1])
+
+
+def test_note_names():
+    from singback.pitch_math import midi_to_note_name
+    assert midi_to_note_name(60) == "C4"
+    assert midi_to_note_name(69) == "A4"
+    assert midi_to_note_name(61) == "C#4"
+    assert midi_to_note_name(59) == "B3"
+    assert midi_to_note_name(60.2) == "C4"

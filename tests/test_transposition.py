@@ -65,3 +65,28 @@ def test_shift_notes_does_not_mutate_input():
     shifted = shift_notes(notes, 12)
     assert notes[0].midi_note == 60
     assert shifted[0].frequency_hz == pytest.approx(2 * notes[0].frequency_hz)
+
+
+
+@pytest.mark.parametrize("semitones", [-7, -5, -3, 2, 4])
+def test_other_keys_are_suggested_not_silently_applied(semitones):
+    notes = make_notes(MELODY)
+    shifted, info = resolve_transposition(notes, sing(notes, 100 * semitones))
+    assert info.suggested_user_semitones is not None
+    # following the suggestion must make the performance fit
+    again, info2 = resolve_transposition(notes, sing(notes, 100 * semitones),
+                                         user_semitones=info.suggested_user_semitones)
+    assert info2.suggested_user_semitones is None
+    assert shifted[0].midi_note == 60 + 12 * info.octave_shift   # nothing applied silently
+
+
+def test_small_offsets_are_not_treated_as_a_different_key():
+    notes = make_notes(MELODY)
+    _, info = resolve_transposition(notes, sing(notes, 90))     # 90 cents sharp
+    assert info.suggested_user_semitones is None
+
+
+def test_manual_octave_mode_still_reports_the_octave_as_a_key_offset():
+    notes = make_notes(MELODY)
+    _, info = resolve_transposition(notes, sing(notes, -1200), auto_octave=False)
+    assert info.suggested_user_semitones == -12
