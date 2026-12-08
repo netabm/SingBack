@@ -50,7 +50,7 @@ The analysis pipeline follows these steps:
 Clone the repository:
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/netabm/SingBack.git
 cd singback
 ```
 
