@@ -1,0 +1,71 @@
+"""Command line tool: analyse a recording against a reference MIDI melody."""
+import argparse
+import sys
+from pathlib import Path
+
+from singback.pipeline import analyze_performance
+from singback.pitch_extraction import AudioValidationError, load_audio
+from singback.pitch_math import midi_to_note_name
+from singback.plotting import plot_analysis
+from singback.reference import InvalidReferenceError, load_reference_notes
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="singback-analyze", description=__doc__)
+    p.add_argument("recording", type=Path, help="audio file (wav, flac, ogg; mp3/m4a need ffmpeg)")
+    p.add_argument("reference", type=Path, help="reference melody (.mid)")
+    p.add_argument("--semitones", type=int, default=0,
+                   help="transpose the reference by this many semitones (your chosen key)")
+    p.add_argument("--no-auto-octave", action="store_true",
+                   help="do not correct for singing in a different octave")
+    p.add_argument("--out", type=Path, help="where to save the figure (default: next to the recording)")
+    return p
+
+
+def _fmt(value, fmt):
+    if value is None:
+        return "n/a"
+    if "+" in fmt and format(value, ".0f") in ("-0", "0"):
+        value = 0.0                      # avoid printing "-0"
+    return format(value, fmt)
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        audio, sr = load_audio(args.recording)
+        notes = load_reference_notes(args.reference)
+        analysis = analyze_performance(audio, sr, notes, user_semitones=args.semitones,
+                                       auto_octave=not args.no_auto_octave)
+    except (AudioValidationError, InvalidReferenceError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    m = analysis.metrics
+    print(f"Pitch accuracy:   {m.pitch_accuracy_percentage:.1f}%")
+    print(f"Median deviation: {m.median_pitch_deviation_cents:+.1f} cents")
+    print(f"Timing accuracy:  {_fmt(m.timing_accuracy_percentage, '.1f')}%")
+    print(f"Voiced coverage:  {m.voiced_coverage_percentage:.1f}%")
+    print(f"Confidence:       {m.analysis_confidence:.2f}  {m.confidence_components}")
+    if m.transposition and m.transposition.octave_shift:
+        print(f"Octave shift detected: {m.transposition.octave_shift:+d}")
+
+    print("\nNote  Target  Deviation  Onset     Result")
+    for r in m.notes:
+        print(f"{r.reference_note_index + 1:>4}  {midi_to_note_name(r.target_midi_note):<6}  "
+              f"{_fmt(r.pitch_deviation_cents, '+.0f'):>9}  "
+              f"{_fmt(r.onset_deviation_ms, '+.0f'):>6}ms  "
+              f"{'ok' if r.is_accurate else 'not heard' if r.pitch_deviation_cents is None else 'off'}")
+
+    print("\nFeedback:")
+    for rec in analysis.recommendations:
+        print(f" - {rec.message}")
+
+    out = args.out or args.recording.with_name(args.recording.stem + "_analysis.png")
+    plot_analysis(analysis, out, title=f"{args.recording.name} vs {args.reference.name}")
+    print(f"\nFigure saved to {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
