@@ -1,4 +1,4 @@
-# SingBack 🎵
+# SingBack
 
 **SingBack** is a Python-based singing analysis project that evaluates how accurately a singer performs a reference melody.
 
@@ -13,7 +13,7 @@ The project is currently under active development.
 - **Pitch Evaluation:** Measures pitch accuracy and deviation from reference notes in cents.
 - **Timing Evaluation:** Evaluates note onset accuracy while accounting for global timing and tempo differences.
 - **Transposition Detection:** Detects whole-performance key offsets and suggests transposition adjustments.
-- **Octave Correction:** Handles octave-level pitch tracking errors.
+- **Octave Adjustment:** Detects when a melody is sung an octave higher or lower than the reference and automatically adjusts the comparison.
 - **Confidence Scoring:** Estimates the reliability of analysis results.
 - **Practice Feedback:** Generates recommendations based on the analysis results.
 - **Visualization:** Generates plots comparing the reference melody with the detected vocal pitch.
@@ -41,6 +41,11 @@ The analysis pipeline follows these steps:
 - **pytest** – Automated testing.
 
 ## Installation
+
+### Requirements
+
+- Python 3.10 or higher
+- FFmpeg (required for audio format conversion)
 
 Clone the repository:
 
@@ -104,13 +109,13 @@ singback analyze <audio_file.wav> <reference_file.mid>
 For example:
 
 ```bash
-singback analyze data/my_take.wav data/reference/c_major.mid
+singback-analyze data/my_take.wav data/reference/major_scale.mid
 ```
 
 To see all available options:
 
 ```bash
-singback --help
+singback-analyze --help
 ```
 
 The CLI reports pitch accuracy, median pitch deviation, timing accuracy, voiced coverage, and confidence. It also displays note-level analysis and practice feedback.
@@ -135,6 +140,22 @@ The engine also generates visualizations comparing the reference melody with the
 
 ![SingBack pitch analysis](docs/pitch_analysis.png)
 
+## Understanding the Results
+
+- **Pitch Accuracy:** The percentage of analyzed notes sung within the
+  configured pitch tolerance. For example, 87% means that 87% of the
+  evaluated notes were considered in tune.
+- **Median Deviation:** The median pitch difference between the sung notes
+  and the reference, measured in cents. Positive values indicate singing
+  above the reference; negative values indicate singing below it.
+- **Timing Accuracy:** The percentage of notes whose timing deviation
+  falls within the configured timing tolerance.
+- **Voiced Coverage:** The proportion of the reference performance duration
+  for which a valid singing pitch was detected.
+- **Confidence:** An estimate of how reliable the analysis is, based on
+  factors such as voiced coverage, available data, transposition detection,
+  and pitch-tracker stability.
+
 ## Validation & Engineering Decisions
 
 ### Validation on Real Recordings
@@ -145,6 +166,17 @@ The analysis engine was tested with synthetic singers (known pitch and timing) a
 2. **Noise detected as pitch.** Rumble and microphone bumps were tracked as voiced frames at approximately 65 Hz (the pitch tracker's lower bound) and shifted the first note's timing by 0.8 seconds. Frames more than 15 semitones from the singer's median pitch are now discarded, and the amount removed is reported.
 3. **Biased timing fit.** The robust line fit used its default intercept, which forced the line through the median note and made 14 of 15 notes appear early. The intercept is now calculated as the median of the residuals.
 4. **Pitch resolution.** pYIN reports pitch on a 10-cent grid, so the in-tune tolerance includes a 5-cent measurement margin.
+
+## Testing
+
+The project includes 100 automated tests covering pitch extraction,
+pitch calculations, melody alignment, performance metrics, transposition
+detection, feedback generation, and the analysis pipeline.
+
+Run the test suite with:
+
+```bash
+pytest
 
 ### Known Limitations
 
