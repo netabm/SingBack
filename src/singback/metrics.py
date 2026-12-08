@@ -13,6 +13,8 @@ from singback.transposition import Transposition
 ALGORITHM_VERSION = "0.1.0"
 
 PITCH_TOLERANCE_CENTS = 50.0   # a frame/note is "in tune" within +-50 cents
+PITCH_MEASUREMENT_MARGIN_CENTS = 5.0   # pYIN reports pitch on a 10-cent grid (+-5 cents)
+EFFECTIVE_PITCH_TOLERANCE_CENTS = PITCH_TOLERANCE_CENTS + PITCH_MEASUREMENT_MARGIN_CENTS
 ONSET_GRACE_S = 0.10           # ignore the first 100 ms after a note starts (glides)
 TIMING_TOLERANCE_S = 0.25      # onset within +-150 ms of the expected time
 MIN_NOTE_VOICED_FRAMES = 3     # fewer voiced frames than this = note not heard
@@ -50,14 +52,18 @@ class AnalysisMetrics:
     notes: list = field(default_factory=list)
 
 
-def _timing_deviations(note_starts, onsets):
-    """Onset errors after removing a global delay and a global tempo ratio."""
+def timing_deviations(note_starts, onsets):
+    """Onset errors (seconds) after removing a global delay and a global tempo ratio."""
     x, y = np.asarray(note_starts), np.asarray(onsets)
     if len(x) < MIN_NOTES_FOR_TIMING:
         return None
-    slope, intercept, _, _ = theilslopes(y, x)
+    slope = theilslopes(y, x)[0]
     if not (MIN_TEMPO_RATIO <= slope <= MAX_TEMPO_RATIO):
         return None
+    # scipy's own intercept forces the line through the median note, which makes
+    # that one note look perfect and everyone else look early or late. Using the
+    # median of the residuals centres the errors on zero instead.
+    intercept = float(np.median(y - slope * x))
     return y - (slope * x + intercept)
 
 
@@ -79,7 +85,7 @@ def _confidence(track, eval_frames, transposition):
 
 def compute_metrics(track: PitchTrack, reference: ReferenceCurve, notes,
                     alignment: Alignment, transposition=None,
-                    tolerance_cents=PITCH_TOLERANCE_CENTS) -> AnalysisMetrics:
+                    tolerance_cents=EFFECTIVE_PITCH_TOLERANCE_CENTS) -> AnalysisMetrics:
     f0 = track.f0_hz
     times = track.times_s
     frame_s = track.hop_length / track.sr
@@ -132,7 +138,7 @@ def compute_metrics(track: PitchTrack, reference: ReferenceCurve, notes,
     # --- timing ---------------------------------------------------------
     timing_pct = None
     heard = sorted(onsets)
-    deviations = _timing_deviations([notes[k].start_s for k in heard],
+    deviations = timing_deviations([notes[k].start_s for k in heard],
                                     [onsets[k] for k in heard])
     if deviations is not None:
         timing_pct = float(100.0 * np.mean(np.abs(deviations) <= TIMING_TOLERANCE_S))

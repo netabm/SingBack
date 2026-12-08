@@ -141,3 +141,10 @@ def test_key_suggestion_adds_to_the_users_current_choice():
                       is_ambiguous=False, key_offset_semitones=3)
     assert t.suggested_user_semitones == 5
     assert Transposition(0, 0, 0.2, False).suggested_user_semitones is None
+
+
+def test_feedback_trusts_the_accuracy_verdict_from_the_metrics():
+    results = [note(i, 0) for i in range(6)]
+    results[2] = replace(results[2], pitch_deviation_cents=52.0, is_accurate=True)
+    recs = generate_recommendations(metrics([0] * 6, notes=results), NOTES)
+    assert kinds(recs) == ["praise"]

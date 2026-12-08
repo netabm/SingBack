@@ -3,7 +3,7 @@ import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
-from singback.metrics import PITCH_TOLERANCE_CENTS
+from singback.metrics import EFFECTIVE_PITCH_TOLERANCE_CENTS
 from singback.pitch_math import hz_to_midi, midi_to_note_name
 
 COLORS = {"ok": "#2e9d57", "off": "#d64545", "missed": "#e0952b", "idle": "#9aa0a6"}
@@ -54,7 +54,7 @@ def plot_analysis(analysis, path, title=None):
     heights = [0.0 if r.pitch_deviation_cents is None else r.pitch_deviation_cents
                for r in metrics.notes]
     ax_dev.bar(xs, heights, color=[COLORS[s] for s in status])
-    ax_dev.axhspan(-PITCH_TOLERANCE_CENTS, PITCH_TOLERANCE_CENTS, color="gray", alpha=0.12)
+    ax_dev.axhspan(-EFFECTIVE_PITCH_TOLERANCE_CENTS, EFFECTIVE_PITCH_TOLERANCE_CENTS, color="gray", alpha=0.12)
     ax_dev.axhline(0, color="black", linewidth=0.8)
     for x, r in zip(xs, metrics.notes):
         if r.pitch_deviation_cents is None:

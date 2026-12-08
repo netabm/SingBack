@@ -67,3 +67,11 @@ def test_cli_accepts_the_suggested_transposition(tmp_path, capsys):
           "--out", str(tmp_path / "o.png")])
     text = capsys.readouterr().out
     assert "Nice work" in text and "Hint:" not in text
+
+
+def test_cli_can_list_voiced_stretches(tmp_path, capsys):
+    wav = tmp_path / "take.wav"
+    sf.write(wav, render_notes(make_notes(MELODY)), DEFAULT_SR)
+    main([str(wav), str(_reference_midi(tmp_path)), "--runs", "--out", str(tmp_path / "o.png")])
+    text = capsys.readouterr().out
+    assert "Voiced stretches" in text and "C4" in text

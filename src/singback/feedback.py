@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from singback.metrics import PITCH_TOLERANCE_CENTS, TIMING_TOLERANCE_S, AnalysisMetrics
+from singback.metrics import TIMING_TOLERANCE_S, AnalysisMetrics
 from singback.pitch_math import midi_to_note_name
 
 BIAS_NOTE_FRACTION = 0.6        # this share of heard notes off in one direction = bias
@@ -118,7 +118,7 @@ def generate_recommendations(metrics: AnalysisMetrics, notes) -> list:
                          notes, run))
 
     heard = [r for r in results if r.pitch_deviation_cents is not None]
-    off = [r for r in heard if abs(r.pitch_deviation_cents) > PITCH_TOLERANCE_CENTS]
+    off = [r for r in heard if not r.is_accurate]
     flat = [r for r in off if r.pitch_deviation_cents < 0]
     sharp = [r for r in off if r.pitch_deviation_cents > 0]
     biased = flat if len(flat) >= len(sharp) else sharp
