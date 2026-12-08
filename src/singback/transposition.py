@@ -8,6 +8,7 @@ from singback.pitch_math import hz_to_midi, midi_to_hz
 
 MIN_VOICED_FRAMES = 20        # ~0.23 s of detected singing
 AMBIGUITY_SEMITONES = 4.0     # residual beyond this = octave guess is unreliable
+KEY_SUGGESTION_SEMITONES = 1.5  # whole performance this far off = probably another key
 
 
 @dataclass(frozen=True)
@@ -16,10 +17,18 @@ class Transposition:
     octave_shift: int         # detected automatically, in whole octaves
     offset_semitones: float   # singer median minus reference median, before octave fix
     is_ambiguous: bool
+    key_offset_semitones: int = 0   # leftover whole-performance offset (0 = none worth fixing)
 
     @property
     def total_semitones(self):
         return self.user_semitones + 12 * self.octave_shift
+
+    @property
+    def suggested_user_semitones(self):
+        """Transposition to try next time, or None if the current one fits."""
+        if self.key_offset_semitones == 0:
+            return None
+        return self.user_semitones + self.key_offset_semitones
 
 
 def shift_notes(notes, semitones):
@@ -57,6 +66,11 @@ def resolve_transposition(notes, singer_f0_hz, user_semitones=0, auto_octave=Tru
 
     octave_shift = nearest_octave if auto_octave else 0
     final_notes = shift_notes(shifted, 12 * octave_shift)
+    
+    leftover = offset - 12.0 * octave_shift     # what is still wrong after what we applied
+    key_offset = int(np.round(leftover)) if abs(leftover) >= KEY_SUGGESTION_SEMITONES else 0
+    
     info = Transposition(user_semitones, octave_shift, offset,
-                         is_ambiguous=abs(residual) > AMBIGUITY_SEMITONES)
+                         is_ambiguous=abs(residual) > AMBIGUITY_SEMITONES,
+                         key_offset_semitones=key_offset)
     return final_notes, info

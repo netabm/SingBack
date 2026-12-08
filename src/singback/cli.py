@@ -22,12 +22,12 @@ def build_parser():
     return p
 
 
-def _fmt(value, fmt):
+def _fmt(value, fmt, suffix=""):
     if value is None:
         return "n/a"
     if "+" in fmt and format(value, ".0f") in ("-0", "0"):
         value = 0.0                      # avoid printing "-0"
-    return format(value, fmt)
+    return format(value, fmt) + suffix
 
 
 def main(argv=None):
@@ -42,6 +42,12 @@ def main(argv=None):
         return 1
 
     m = analysis.metrics
+
+    t = m.transposition
+    if t and t.suggested_user_semitones is not None:
+        print(f"Hint: try again with  --semitones {t.suggested_user_semitones}")
+        print("(the numbers below compare you against the wrong key, so don't trust them)\n")
+
     print(f"Pitch accuracy:   {m.pitch_accuracy_percentage:.1f}%")
     print(f"Median deviation: {m.median_pitch_deviation_cents:+.1f} cents")
     print(f"Timing accuracy:  {_fmt(m.timing_accuracy_percentage, '.1f')}%")

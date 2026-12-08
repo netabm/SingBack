@@ -15,7 +15,7 @@ LOW_CONFIDENCE = 0.6
 LOW_COVERAGE_PERCENT = 85.0
 MANY_TIMING_NOTES = 3           # this many off-beat notes = general timing advice
 
-PRIORITY = {"analysis_quality": 1, "missed_note": 2, "consistent_bias": 3, "pitch": 3,
+PRIORITY = {"key_suggestion": 1, "analysis_quality": 1, "missed_note": 2, "consistent_bias": 3, "pitch": 3,
             "timing": 4, "low_voicing": 5, "info": 8, "praise": 9}
 
 QUALITY_ADVICE = {
@@ -83,13 +83,25 @@ def generate_recommendations(metrics: AnalysisMetrics, notes) -> list:
     total = len(notes)
     recs = []
 
+    t = metrics.transposition
+    if t is not None and t.key_offset_semitones != 0:
+        # The whole performance sits in another key. Note-by-note advice would only
+        # be noise, so say this one thing and stop.
+        k = t.key_offset_semitones
+        recs.append(_rec(
+            "key_suggestion",
+            f"Your whole performance sat about {abs(k)} semitone{'s' if abs(k) > 1 else ''} "
+            f"{'lower' if k < 0 else 'higher'} than the melody, as if you sang it in a "
+            f"different key. Try transposing the melody by {t.suggested_user_semitones:+d} "
+            "semitones and analyse again.", notes))
+        return recs
+
     if metrics.analysis_confidence < LOW_CONFIDENCE:
         weakest = min(metrics.confidence_components, key=metrics.confidence_components.get)
         recs.append(_rec("analysis_quality",
                          "Heads-up: this analysis may be less reliable. " + QUALITY_ADVICE[weakest],
                          notes))
 
-    t = metrics.transposition
     if t is not None and t.octave_shift != 0:
         n = abs(t.octave_shift)
         recs.append(_rec(

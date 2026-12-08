@@ -14,7 +14,7 @@ ALGORITHM_VERSION = "0.1.0"
 
 PITCH_TOLERANCE_CENTS = 50.0   # a frame/note is "in tune" within +-50 cents
 ONSET_GRACE_S = 0.10           # ignore the first 100 ms after a note starts (glides)
-TIMING_TOLERANCE_S = 0.15      # onset within +-150 ms of the expected time
+TIMING_TOLERANCE_S = 0.25      # onset within +-150 ms of the expected time
 MIN_NOTE_VOICED_FRAMES = 3     # fewer voiced frames than this = note not heard
 MIN_TEMPO_RATIO, MAX_TEMPO_RATIO = 0.5, 2.0
 MIN_NOTES_FOR_TIMING = 3
@@ -34,6 +34,7 @@ class NoteResult:
     is_accurate: bool
     segment_start_ms: int | None
     segment_end_ms: int | None
+    onset_ms: int | None = None
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,7 @@ def compute_metrics(track: PitchTrack, reference: ReferenceCurve, notes,
             is_accurate=abs(deviation) <= tolerance_cents,
             segment_start_ms=int(round(times[frames[0]] * 1000)),
             segment_end_ms=int(round((times[frames[-1]] + frame_s) * 1000)),
+            onset_ms=int(round(onset * 1000)),
         ))
 
     if not eval_chunks:

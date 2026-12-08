@@ -33,9 +33,12 @@ def plot_analysis(analysis, path, title=None):
     dot_colors = [COLORS[status[k]] if k >= 0 else COLORS["idle"] for k in note_of_frame]
     ax.scatter(ref.times_s[ref_frames], hz_to_midi(track.f0_hz[matched]), c=dot_colors, s=7)
 
-    lo = min(n.midi_note for n in notes) - 3
-    hi = max(n.midi_note for n in notes) + 3
-    ticks = list(range(int(lo), int(hi) + 1))
+    sung = hz_to_midi(track.f0_hz[matched])
+    sung = sung[np.isfinite(sung)]
+    lo = min([n.midi_note for n in notes] + ([np.percentile(sung, 1)] if sung.size else [])) - 3
+    hi = max([n.midi_note for n in notes] + ([np.percentile(sung, 99)] if sung.size else [])) + 3
+    ticks = list(range(int(np.floor(lo)), int(np.ceil(hi)) + 1))
+
     ax.set_yticks(ticks, [midi_to_note_name(m) for m in ticks])
     ax.set_ylim(lo, hi)
     ax.set_xlabel("Reference time (s): your performance is aligned onto the melody")
